@@ -296,3 +296,22 @@ def fused_indices_to_multihot(indices, probs_indices, num_of_local_experts):
     This function is an experimental feature and may change in future versions.
     """
     return IndicesToMultihot.apply(indices, probs_indices, num_of_local_experts)
+
+
+def scatter_indices_to_multihot(indices, probs_indices, num_of_experts):
+    """Convert moe topk indices to multihot using device-local scatter ops."""
+    assert indices.shape == probs_indices.shape, (
+        "indices and probs_indices must have the same shape"
+    )
+    assert indices.device == probs_indices.device, (
+        "indices and probs_indices must be on the same device"
+    )
+    multihot_indices = torch.zeros(
+        (indices.shape[0], num_of_experts), dtype=torch.bool, device=indices.device
+    ).scatter(1, indices, True)
+    probs_in_multihot = torch.zeros(
+        (indices.shape[0], num_of_experts),
+        dtype=probs_indices.dtype,
+        device=probs_indices.device,
+    ).scatter_(dim=1, index=indices, src=probs_indices)
+    return multihot_indices, probs_in_multihot

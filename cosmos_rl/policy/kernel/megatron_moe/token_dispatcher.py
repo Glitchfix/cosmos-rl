@@ -25,6 +25,7 @@ from .fused_a2a import (
 )
 from .fused_indices_converter import (
     fused_indices_to_multihot,
+    scatter_indices_to_multihot,
 )
 from .moe_utils import permute, unpermute, sort_chunks_by_idxs
 
@@ -1074,19 +1075,8 @@ class MoEAlltoAllTokenDispatcher(MoETokenDispatcher):
                 with routing_map[i,k] = True if this token is routed to expert k
             Trun token_probs: tensor (num_token, topk) to probs_full (num_token, num_expert)
         """
-        routing_map = (
-            torch.zeros(hidden_states.shape[0], self.num_experts)
-            .int()
-            .to(hidden_states.device)
-            .scatter(1, token_indices, 1)
-            .bool()
-        )
-        probs_full = (
-            torch.zeros(
-                hidden_states.shape[0], self.num_experts, dtype=token_probs.dtype
-            )
-            .to(hidden_states.device)
-            .scatter_(dim=1, index=token_indices, src=token_probs)
+        routing_map, probs_full = scatter_indices_to_multihot(
+            token_indices, token_probs, self.num_experts
         )
 
         permutated_local_input_tokens, permuted_probs = self.dispatch_preprocess(
